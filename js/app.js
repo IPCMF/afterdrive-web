@@ -321,52 +321,109 @@ function monthCard() {
       : `No drives in ${name(p0)} to compare with.`));
 }
 
-function spark(name, pts, fmt, good, color) {
-  const row = h('div', { class: 'spark' }, h('div', { class: 'spark-head' }, h('span', { class: 'dim' }, name),
-    h('b', { style: { color: pts.length ? (pts[pts.length - 1] >= good[0] && pts[pts.length - 1] <= good[1] ? C.text : C.amber) : C.text } },
-      pts.length ? fmt(pts[pts.length - 1]) : '--')));
-  if (pts.length < 2) { row.append(h('div', { class: 'dim small' }, pts.length ? 'One reading so far.' : 'Recorded from your next drives.')); return row; }
-  const lo = Math.min(...pts, good[0]), hi = Math.max(...pts, good[1]), pad = (hi - lo) * 0.12 || 1;
-  const W = 300, H = 56, y = v => H - ((v - lo + pad) / (hi - lo + 2 * pad)) * H, x = i => (i / (pts.length - 1)) * W;
-  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', class: 'spark-svg' });
-  svg.append(s('rect', { x: 0, y: y(good[1]), width: W, height: y(good[0]) - y(good[1]), fill: C.green, 'fill-opacity': 0.08 }));
-  svg.append(s('polyline', { points: pts.map((v, i) => `${x(i)},${y(v)}`).join(' '), fill: 'none', stroke: color, 'stroke-width': 2,
-    'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round' }));
-  row.append(svg);
+// ---------------- charts (same rules as ui/AxisChart.kt) ----------------
+
+/** Round axis marks (steps of 1, 2 or 5) that cover lo..hi. */
+function axisTicks(lo, hi, target = 4) {
+  const raw = Math.max(hi - lo, 1e-6) / target, mag = 10 ** Math.floor(Math.log10(raw)), q = raw / mag;
+  const step = mag * (q <= 1 ? 1 : q <= 2 ? 2 : q <= 5 ? 5 : 10);
+  const first = Math.floor(lo / step + 1e-6), last = Math.max(Math.ceil(hi / step - 1e-6), first + 1);
+  return Array.from({ length: last - first + 1 }, (_, i) => (first + i) * step);
+}
+
+/** Weighted least squares over {x, y, w}; null when the points don't spread along x. */
+function trendOf(p) {
+  const sw = p.reduce((a, d) => a + d.w, 0);
+  if (p.length < 2 || !sw) return null;
+  const mx = p.reduce((a, d) => a + d.w * d.x, 0) / sw, my = p.reduce((a, d) => a + d.w * d.y, 0) / sw;
+  const sxx = p.reduce((a, d) => a + d.w * (d.x - mx) ** 2, 0);
+  if (sxx < 1e-9) return null;
+  const b = p.reduce((a, d) => a + d.w * (d.x - mx) * (d.y - my), 0) / sxx;
+  return { b, at: x => my + b * (x - mx) };
+}
+
+/** Numbered axes, optional green normal band, dashed ideal line and trend line. Redrawn to fit, so text stays readable. */
+function axisChart({ dots, yTicks, yLabel, x0, x1, xLabels, desc, H = 140, band, ideal, trend, rough }) {
+  const box = h('div', { class: 'chart', role: 'img', 'aria-label': desc, style: { height: H + 'px' } });
+  const draw = () => {
+    const W = box.clientWidth; if (!W) return;
+    const L = 8 + 6.4 * Math.max(...yTicks.map(t => yLabel(t).length)), R = W - 6, T = 8, B = H - 22;
+    const px = x => L + ((x - x0) / (x1 - x0 || 1)) * (R - L), y0 = yTicks[0], y1 = yTicks[yTicks.length - 1];
+    const py = y => B - ((y - y0) / (y1 - y0)) * (B - T);
+    const svg = s('svg', { width: W, height: H });
+    const line = (a, b, c, d, st, w = 1, o = 1, dash) => svg.append(s('line', { x1: a, y1: b, x2: c, y2: d, stroke: st, 'stroke-width': w, 'stroke-opacity': o, ...(dash ? { 'stroke-dasharray': dash } : {}) }));
+    const text = (t, x, y, anchor) => { const e = s('text', { x, y, 'text-anchor': anchor, fill: C.dim, 'font-size': 11 }); e.textContent = t; svg.append(e); };
+    if (band) svg.append(s('rect', { x: L, y: py(band[1]), width: R - L, height: py(band[0]) - py(band[1]), fill: C.green, 'fill-opacity': 0.13 }));
+    yTicks.forEach((v, i) => { line(L, py(v), R, py(v), '#fff', 1, i ? 0.08 : 0.25); text(yLabel(v), L - 6, py(v) + 4, 'end'); });
+    line(L, T, L, B, '#fff', 1, 0.25);
+    for (const [x, t] of xLabels) {
+      line(px(x), B, px(x), B + 3, '#fff', 1, 0.25);
+      const half = t.length * 3.1, at = px(x);
+      text(t, at + half > W ? W : Math.max(at, L + half), H - 5, at + half > W ? 'end' : 'middle');
+    }
+    if (ideal != null) line(L, py(ideal), R, py(ideal), C.green, 1.5, 1, '6 5');
+    for (const d of dots) svg.append(s('circle', { cx: px(d.x), cy: py(d.y), r: d.r ?? 4, fill: d.color, 'fill-opacity': 0.9 }));
+    if (trend) line(px(x0), py(trend.at(x0)), px(x1), py(trend.at(x1)), C.text, 2, rough ? 0.55 : 0.9);
+    box.replaceChildren(svg);
+  };
+  const ro = new ResizeObserver(draw); ro.observe(box); pageCleanup.push(() => ro.disconnect());
+  return box;
+}
+
+const chartKey = items => h('div', { class: 'key' }, items.filter(i => i[1]).map(([k, t]) => h('span', {}, h('i', { class: 'k-' + k }), t)));
+
+function healthChart(name, rows, o) {
+  const pts = rows.slice(-40), last = pts[pts.length - 1]?.v;
+  const row = h('div', { class: 'spark' }, h('div', { class: 'spark-head' }, h('span', {}, name),
+    h('b', { style: { color: last == null ? C.dim : o.color(last) } }, last == null ? '--' : o.fmt(last))));
+  if (last == null) { row.append(h('div', { class: 'dim small' }, 'Recorded from your next drives.')); return row; }
+  const note = o.meaning(last) + (pts.length === 1 ? ' This is the only reading so far.' : '');
+  const dots = pts.map((p, i) => ({ x: i, y: p.v, w: 1, color: o.color(p.v) }));
+  const trend = pts.length >= 5 ? trendOf(dots) : null, n = pts.length - 1, vs = pts.map(p => p.v);
+  const days = [];
+  pts.forEach((p, i) => { const d = new Date(p.t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); if (!days.some(x => x[1] === d)) days.push([i, d]); });
+  const every = Math.ceil(days.length / 4);
+  row.append(h('div', { class: 'dim small' }, note),
+    axisChart({ dots, yTicks: axisTicks(Math.min(...vs, o.band[0]), Math.max(...vs, o.band[1]), 3), yLabel: o.axis, x0: n ? -0.3 : -1, x1: n ? n + 0.3 : 1,
+      xLabels: days.filter((_, i) => i % every === 0), desc: `${name}. ${note}`, band: o.band, ideal: o.ideal, trend, rough: pts.length < 8 }),
+    chartKey([['dot', 'One drive'], ['band', o.bandName], ['ideal', o.ideal != null && 'Ideal'], ['trend', trend && 'Trend']]));
   return row;
 }
 
 function healthTrendCard() {
-  const rows = data.trips.slice().reverse().map(t => t.ins?.health).filter(Boolean);
-  const pick = k => rows.map(r => r[k]).filter(v => v != null && isFinite(v));
+  const trips = data.trips.slice().reverse().filter(t => t.ins?.health);
+  const pick = k => trips.map(t => ({ t: t.start_ms, v: t.ins.health[k] })).filter(p => p.v != null && isFinite(p.v));
   const last = data.trips.find(t => t.ins?.levels)?.ins.levels;
   const worst = last ? ['CHECK', 'WATCH', 'GOOD'].find(l => Object.values(last).includes(l)) : null;
+  const tri = (bad, warn) => v => bad(v) ? C.red : warn(v) ? C.amber : C.green;
   return infoCard('Car health over time', worst === 'GOOD' ? 'All normal' : worst === 'WATCH' ? 'Keep an eye' : worst === 'CHECK' ? 'Worth checking' : null,
-    spark('Battery after parking', pick('restV'), v => v.toFixed(2) + ' V', [12.35, 13.2], C.dim),
-    spark('Fuel trim', pick('trimAvg'), v => (v >= 0 ? '+' : '') + v.toFixed(1) + '%', [-8, 8], C.dim),
-    spark('Warm-up to 80°C', pick('warmUpMin'), v => v.toFixed(1) + ' min', [0, 15], C.dim),
-    h('p', { class: 'dim small' }, 'One point per drive, oldest on the left. The green band is normal.'));
+    healthChart('Battery after parking', pick('restV'), { fmt: v => v.toFixed(2) + ' V', axis: v => v.toFixed(1) + ' V', band: [12.35, 13.2], ideal: 12.7,
+      bandName: 'Normal, 12.35 to 13.2 V', color: tri(v => v < 12, v => v < 12.35),
+      meaning: v => (v < 12 ? 'Low.' : v < 12.35 ? 'A little low.' : 'Normal.') + ' A healthy battery rests at about 12.7 V.' }),
+    healthChart('Fuel trim', pick('trimAvg'), { fmt: v => (v >= 0 ? '+' : '') + v.toFixed(1) + '%', axis: v => (v > 0 ? '+' : '') + v.toFixed(0) + '%', band: [-8, 8], ideal: 0,
+      bandName: 'Normal, within 8%', color: tri(v => Math.abs(v) >= 15, v => Math.abs(v) >= 8),
+      meaning: v => `${Math.abs(v) < 8 ? 'Normal' : 'Outside normal'}. The engine is ${v < 0 ? 'taking away' : 'adding'} ${Math.abs(v).toFixed(0)}% fuel to keep the mix right. 0% is ideal.` }),
+    healthChart('Warm-up to 80°C', pick('warmUpMin'), { fmt: v => v.toFixed(1) + ' min', axis: v => v.toFixed(0) + ' min', band: [0, 15],
+      bandName: 'Normal, under 15 min', color: tri(v => v > 20, v => v > 15),
+      meaning: v => v <= 15 ? 'Normal. Cold weather and gentle driving make it longer.' : 'Slower than usual. If it stays this way in mild weather, the thermostat may be stuck open.' }));
 }
 
 function tempCard(pts) {
-  if (pts.length < 3) return infoCard('MPG and outside temperature', null, h('p', { class: 'dim small' }, 'Needs a few more drives (1 mile or longer) that start from cold.'));
-  const sw = pts.reduce((a, p) => a + p.miles, 0);
-  const mx = pts.reduce((a, p) => a + p.miles * p.outsideC, 0) / sw, my = pts.reduce((a, p) => a + p.miles * p.mpg, 0) / sw;
-  const sxx = pts.reduce((a, p) => a + p.miles * (p.outsideC - mx) ** 2, 0), sxy = pts.reduce((a, p) => a + p.miles * (p.outsideC - mx) * (p.mpg - my), 0);
-  const b = sxx > 0 ? sxy / sxx : 0;
-  const tmin = Math.min(...pts.map(p => p.outsideC)), tmax = Math.max(...pts.map(p => p.outsideC));
-  const enough = pts.length >= 8 && tmax - tmin >= 4;
-  const T0 = tmin - 1, T1 = tmax + 1, M0 = Math.max(0, Math.min(...pts.map(p => p.mpg)) - 3), M1 = Math.max(...pts.map(p => p.mpg)) + 3;
-  const W = 320, H = 170, px = t => ((t - T0) / (T1 - T0)) * W, py = m => H - ((m - M0) / (M1 - M0)) * H;
-  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'scatter' });
-  for (let k = 0; k <= 3; k++) svg.append(s('line', { x1: 0, x2: W, y1: (H * k) / 3, y2: (H * k) / 3, stroke: C.surface2 }));
-  for (const p of pts) svg.append(s('circle', { cx: px(p.outsideC), cy: py(p.mpg), r: Math.min(3.5 + Math.sqrt(p.miles), 9), fill: mpgColor(p.mpg), 'fill-opacity': 0.85 }));
-  if (enough) svg.append(s('line', { x1: px(T0), y1: py(my + b * (T0 - mx)), x2: px(T1), y2: py(my + b * (T1 - mx)), stroke: C.dim, 'stroke-width': 2, 'stroke-dasharray': '8 6' }));
-  return infoCard('MPG and outside temperature', null, svg,
-    h('div', { class: 'axis' }, h('span', {}, tmin.toFixed(0) + '°C'), h('span', {}, 'outside (approx.) · ' + M0.toFixed(0) + '–' + M1.toFixed(0) + ' mpg'), h('span', {}, tmax.toFixed(0) + '°C')),
-    h('p', { class: 'dim small' }, !enough ? 'Each dot is a drive, sized by distance. Once there are drives across a wider range of temperatures, this shows how much the cold costs you.'
-      : b > 0.05 ? `Every 5°C colder costs you about ${(b * 5).toFixed(1)} mpg. Cold engines and thicker oil take more fuel; it isn't your driving.`
-      : 'Temperature isn’t making much difference to your mpg so far.'));
+  const title = 'MPG and outside temperature';
+  if (pts.length < 3) return infoCard(title, null, h('p', { class: 'dim small' }, 'Needs a few more drives (1 mile or longer).'));
+  const good = data.prefs.goodMpg || 50, ts = pts.map(p => p.outsideC), ms = pts.map(p => p.mpg);
+  const dots = pts.map(p => ({ x: p.outsideC, y: p.mpg, w: p.miles, r: Math.min(2.5 + Math.sqrt(p.miles), 7), color: mpgColor(p.mpg) }));
+  const spread = Math.max(...ts) - Math.min(...ts), enough = pts.length >= 8 && spread >= 4;
+  const trend = pts.length >= 5 && spread >= 3 ? trendOf(dots) : null;
+  const meaning = !trend ? "There aren't enough drives at different temperatures for a trend yet."
+    : trend.b > 0.05 ? `${enough ? 'Every' : `Early estimate from ${pts.length} drives: every`} 5°C colder costs you about ${(trend.b * 5).toFixed(1)} mpg.`
+    : enough ? "Temperature isn't making much difference to your mpg."
+    : `No sign yet that cold weather costs you mpg. With only ${pts.length} drives, that can still change.`;
+  const xt = axisTicks(Math.min(...ts), Math.max(...ts), 5);
+  return infoCard(title, null, h('p', { class: 'small' }, meaning), h('div', { class: 'dim small' }, 'Average mpg of each drive'),
+    axisChart({ dots, yTicks: axisTicks(Math.max(0, Math.min(...ms, good) - 2), Math.max(...ms, good) + 2), yLabel: v => v.toFixed(0), x0: xt[0], x1: xt[xt.length - 1],
+      xLabels: xt.map(v => [v, v.toFixed(0) + '°C']), desc: meaning, H: 200, ideal: good, trend, rough: !enough }),
+    chartKey([['dot', 'One drive (bigger = longer)'], ['ideal', `Good for your car, ${good} mpg`], ['trend', trend && (enough ? 'Trend' : 'Rough trend')]]));
 }
 
 function idleCard(spots) {
@@ -488,7 +545,7 @@ function routeView(body, smp, breaks) {
     h('div', { class: 'detail-map' }, mapEl),
     h('div', { class: 'detail-side' },
       h('div', { class: 'graph-wrap' }, legend, h('div', { class: 'graph-box' }, graphCanvas, scrub),
-        h('div', { class: 'caption' }, 'mpg (line, 0–100) · speed (shaded) · C = clutch-in coasting · CFC = coasting, fuel cut')),
+        h('div', { class: 'caption' }, 'Line: mpg · Shaded: speed · C = clutch-in coasting · CFC = coasting, fuel cut')),
       stats));
 
   let map = null;
@@ -510,19 +567,29 @@ function routeView(body, smp, breaks) {
 
   let sel = null, highlight = null;
   const maxSpeed = Math.max(30, ...smp.map(x => x.speedKmh));
+  const GUT = 30;
   function drawGraph() {
     const dpr = window.devicePixelRatio || 1, r = graphCanvas.getBoundingClientRect();
-    const w = r.width, hgt = r.height;
-    graphCanvas.width = Math.round(w * dpr); graphCanvas.height = Math.round(hgt * dpr);
+    const w = r.width - GUT, hgt = r.height - 18, L = GUT;
+    graphCanvas.width = Math.round(r.width * dpr); graphCanvas.height = Math.round(r.height * dpr);
     const c = graphCanvas.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    c.clearRect(0, 0, w, hgt);
+    c.clearRect(0, 0, r.width, r.height);
     const n = smp.length; if (n < 2) return;
-    const x = i => (i / (n - 1)) * w;
-    c.beginPath(); c.moveTo(0, hgt);
+    const x = i => L + (i / (n - 1)) * (w - L);
+    c.beginPath(); c.moveTo(L, hgt);
     for (let i = 0; i < n; i++) c.lineTo(x(i), hgt - (smp[i].speedKmh / maxSpeed) * hgt * 0.9);
     c.lineTo(w, hgt); c.closePath(); c.fillStyle = 'rgba(237,237,237,.06)'; c.fill();
     c.strokeStyle = C.off; c.lineWidth = 0.5;
-    for (const g of [25, 50, 75]) { const y = hgt - (g / 100) * hgt; c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); }
+    for (const g of [25, 50, 75]) { const y = hgt - (g / 100) * hgt; c.beginPath(); c.moveTo(L, y); c.lineTo(w, y); c.stroke(); }
+    // Numbers: mpg on the left, speed on the right, clock times below.
+    const label = (t, lx, ly, align) => { c.textAlign = align; c.fillText(t, lx, ly); };
+    c.fillStyle = C.dim; c.font = '10px system-ui, sans-serif'; c.textBaseline = 'middle';
+    label('mpg', L - 5, 9, 'right'); label('mph', w + 5, 9, 'left');
+    for (const g of [25, 50, 75]) label(String(g), L - 5, hgt - (g / 100) * hgt, 'right');
+    const maxMph = maxSpeed * MI_PER_KM, mphStep = maxMph > 45 ? 20 : 10;
+    for (let v = mphStep; v <= maxMph; v += mphStep) { const y = hgt - (v / maxMph) * hgt * 0.9; if (y > 20) label(String(v), w + 5, y, 'left'); }
+    const hm = i => Fmt.clock(smp[i].t).slice(0, 5);
+    label(hm(0), L, hgt + 10, 'left'); label(hm(n >> 1), x(n >> 1), hgt + 10, 'center'); label(hm(n - 1), w, hgt + 10, 'right');
     c.strokeStyle = 'rgba(139,151,166,.5)'; c.lineWidth = 1;
     for (const b of breaks) { c.beginPath(); c.moveTo(x(b), 0); c.lineTo(x(b), hgt); c.stroke(); }
     if (highlight) { c.fillStyle = 'rgba(230,237,243,.07)'; c.fillRect(x(highlight[0]), 0, x(highlight[1]) - x(highlight[0]), hgt); }
@@ -552,7 +619,7 @@ function routeView(body, smp, breaks) {
   }
   const pick = e => {
     const r = graphCanvas.getBoundingClientRect();
-    sel = Math.max(0, Math.min(smp.length - 1, Math.floor(((e.clientX - r.left) / r.width) * (smp.length - 1))));
+    sel = Math.max(0, Math.min(smp.length - 1, Math.floor(((e.clientX - r.left - GUT) / (r.width - 2 * GUT)) * (smp.length - 1))));
     drawGraph(); updateScrub();
     if (map && valid[sel]) { map.setFocus(overlapFocus(smp, sel) ?? highlight); map.setSelected(sel); }
   };

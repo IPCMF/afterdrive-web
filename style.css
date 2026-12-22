@@ -125,16 +125,14 @@ h3 { font-size: 14px; font-weight: 600; margin: 0; }
 .more[hidden] { display: none; }
 
 /* ---------- insights ---------- */
-.ins-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.ins-grid { columns: 300px; column-gap: 12px; }
+.ins-grid > * { break-inside: avoid; margin-bottom: 12px; }
 .info { padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .info-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
 .info p { margin: 0; }
 .mgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .mcell .stat-v small { font-size: 12px; font-weight: 600; white-space: nowrap; }
 .spark-head { display: flex; justify-content: space-between; font-size: 13px; }
-.spark-svg { width: 100%; height: 44px; display: block; margin-top: 2px; }
-.scatter { width: 100%; height: auto; display: block; }
-.axis { display: flex; justify-content: space-between; color: var(--dim); font-size: 11px; }
 .idle-map { height: 230px; border-radius: 12px; }
 .spot { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 10px; text-align: left; font-size: 14px; width: 100%; }
 .spot b { color: var(--amber); width: 14px; }
@@ -168,9 +166,9 @@ h3 { font-size: 14px; font-weight: 600; margin: 0; }
 .legend { display: flex; gap: 12px; color: var(--dim); font-size: 11px; margin-bottom: 6px; flex-wrap: wrap; }
 .graph-box { position: relative; height: 170px; }
 .graph { width: 100%; height: 100%; display: block; background: var(--surface); border-radius: 12px; touch-action: none; cursor: crosshair; }
-.scrub { position: absolute; right: 6px; bottom: 6px; background: rgba(20,20,21,.72); border-radius: 10px; padding: 5px 8px;
+.scrub { position: absolute; right: 36px; bottom: 24px; background: rgba(20,20,21,.72); border-radius: 10px; padding: 5px 8px;
   font: 600 13px/1.25 ui-monospace, "SF Mono", Menlo, monospace; text-align: right; color: var(--text); pointer-events: none; }
-.scrub.left { right: auto; left: 6px; }
+.scrub.left { right: auto; left: 36px; }
 .caption { color: var(--dim); font-size: 10px; margin-top: 2px; }
 .stats-col { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -227,3 +225,13 @@ a.rrow:hover { background: var(--surface2); }
 :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 .dial { overflow: visible; }
 .trips-panel { scrollbar-color: #34343A transparent; }
+.spark { display: flex; flex-direction: column; gap: 6px; }
+.spark + .spark { border-top: 1px solid rgba(255,255,255,.06); padding-top: 14px; margin-top: 4px; }
+.chart svg { display: block; }
+.key { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--dim); font-size: 12px; }
+.key span { display: inline-flex; align-items: center; gap: 6px; }
+.key i { width: 18px; height: 10px; }
+.k-dot { background: radial-gradient(circle, #EDEDED 3.5px, transparent 4px); }
+.k-band { background: rgba(77,196,138,.3); }
+.k-ideal { background: linear-gradient(90deg, var(--green) 5px, transparent 5px 9px, var(--green) 9px 14px, transparent 14px) center/18px 2px no-repeat; }
+.k-trend { background: linear-gradient(#EDEDED, #EDEDED) center/18px 2px no-repeat; }
