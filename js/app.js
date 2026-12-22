@@ -1,4 +1,4 @@
-import { takeKeyFromUrl, loadKey, forgetKey, fetchDecrypted } from './store.js';
+import { takeKeyFromUrl, loadKey, forgetKey, fetchDecrypted, unlockWithCode, tidyCode } from './store.js';
 import { TripMap } from './map.js';
 import {
   Data, PERIODS, Fmt, dayLabel, dayStart, dayEnd, parsePreview, toSamples, rolling, idleReference, isClutchCoast,
@@ -720,12 +720,36 @@ function tripExtras(t) {
 
 function setupView(msg) {
   document.getElementById('top').hidden = true; closeSheet();
+  const err = h('p', { class: 'setup-err', role: 'alert' });
+  const input = h('input', { type: 'text', id: 'code', class: 'code', placeholder: 'XXXX-XXXX-XXXX-XXXX', maxlength: 40, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false' });
+  const go = h('button', { class: 'primary' }, 'Open my trips');
+  const submit = async () => {
+    const n = tidyCode(input.value).length;
+    if (n !== 16) { err.textContent = `The code has 16 letters and numbers. You've typed ${n}.`; input.focus(); return; }
+    err.textContent = ''; go.disabled = true; go.textContent = 'Checking…';
+    try { await unlockWithCode(input.value); start(true); return; }
+    catch (e) {
+      err.textContent = e.message === 'wrong-code' ? "That code doesn't match. Check it against the phone and try again."
+        : e.message === 'not-found' ? 'The phone has not uploaded anything yet. Tap Sync now on the phone, wait about a minute, then try again.'
+        : 'Could not check the code: ' + e.message;
+    }
+    go.disabled = false; go.textContent = 'Open my trips';
+  };
+  // Capitals and dashes appear by themselves; deleting still works because only the end of the text is formatted.
+  input.addEventListener('input', () => {
+    if (input.selectionStart !== input.value.length) return;
+    input.value = (tidyCode(input.value).slice(0, 16).match(/.{1,4}/g) || []).join('-');
+  });
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
+  go.addEventListener('click', submit);
   $app.replaceChildren(h('div', { class: 'page setup' },
-    h('h1', {}, 'Afterdrive'),
+    h('div', { class: 'setup-head' }, h('img', { src: 'icon.svg', alt: '', class: 'logo' }), h('h1', {}, 'Afterdrive')),
     h('div', { class: 'card pad' },
-      h('p', {}, msg || 'This device is not set up yet.'),
-      h('p', { class: 'dim' }, 'On the phone in the car: Afterdrive → Settings → Web app → Set up a device. Scan the QR code with this device’s camera.'),
-      h('p', { class: 'dim small' }, 'Your trips are encrypted on the phone. The key only travels inside that QR code and is kept on this device.'))));
+      h('p', {}, msg || 'Set up this device once and it remembers.'),
+      h('label', { for: 'code', class: 'dim' }, 'On the phone, open Settings → Web app → Set up a device, and type the code it shows.'),
+      input, err, go,
+      h('p', { class: 'dim small' }, 'Has this device got a camera? You can scan the QR code on the same screen instead. Your trips stay encrypted, and the key is kept only on this device.'))));
+  if (matchMedia('(hover: hover)').matches) input.focus();
 }
 
 async function refresh(manual) {
@@ -734,21 +758,21 @@ async function refresh(manual) {
     if (manual) toast('Up to date');
     renderPage(); route();
   } catch (e) {
-    if (e.message === 'wrong-key') setupView('This device has an old key. Scan the setup code again.');
+    if (e.message === 'wrong-key') setupView('This device has an old key. Type the code from the phone again.');
     else if (e.message === 'not-found') setupView('No synced data yet. On the phone, open Settings → Web app → Sync now.');
     else toast('Could not reload: ' + e.message);
   }
 }
 
-async function start() {
+async function start(unlocked) {
   if (!window.isSecureContext || !crypto.subtle || typeof DecompressionStream === 'undefined')
     return setupView('This browser is too old for Afterdrive (needs iOS 16.4 or newer).');
-  const fresh = await takeKeyFromUrl();
+  const fresh = (await takeKeyFromUrl()) || unlocked;
   key = await loadKey();
   if (!key) return setupView();
   try { await loadIndex(true); }
   catch (e) {
-    if (e.message === 'wrong-key') return setupView('This device has an old key. Scan the setup code again.');
+    if (e.message === 'wrong-key') return setupView('This device has an old key. Type the code from the phone again.');
     if (e.message === 'not-found') return setupView('No synced data yet. On the phone, open Settings → Web app → Sync now.');
     return setupView('Could not load your data: ' + e.message);
   }
@@ -760,7 +784,7 @@ window.addEventListener('hashchange', () => { if (location.hash.startsWith('#k='
 document.addEventListener('visibilitychange', () => { if (!document.hidden && data && Date.now() - loadedAt > 5 * 60000) refresh(false); });
 document.getElementById('forget').addEventListener('click', async e => {
   e.preventDefault();
-  if (!confirm('Remove the key from this device? You will need to scan the setup code again.')) return;
+  if (!confirm('Remove the key from this device? You will need the code from the phone to set it up again.')) return;
   await forgetKey(); key = null; data = null; setupView('Key removed from this device.');
 });
 document.getElementById('reload').addEventListener('click', () => refresh(true));

@@ -42,6 +42,30 @@ export async function takeKeyFromUrl() {
 export const loadKey = () => idbDo('readonly', s => s.get('data'));
 export const forgetKey = () => idbDo('readwrite', s => s.delete('data'));
 
+/** What was typed, tidied: capitals, no dashes or spaces, and the letters the phone never uses read as the digits they look like. */
+export const tidyCode = t => t.toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+
+/**
+ * Setup without a camera: opens the key file the phone uploaded, using the code it shows.
+ * Format (see SetupCode.kt): "MLK1" + 16-byte salt + 12-byte IV + AES-GCM(key), key stretched with PBKDF2.
+ */
+export async function unlockWithCode(typed) {
+  const path = 'data/unlock.bin', enc = new TextEncoder();
+  const r = await fetch(path + '?v=' + Date.now(), { cache: 'no-store' });
+  if (!r.ok) throw new Error(r.status === 404 ? 'not-found' : 'HTTP ' + r.status);
+  const buf = new Uint8Array(await r.arrayBuffer());
+  if (String.fromCharCode(...buf.slice(0, 4)) !== 'MLK1') throw new Error('Not a setup file');
+  const base = await crypto.subtle.importKey('raw', enc.encode(tidyCode(typed)), 'PBKDF2', false, ['deriveKey']);
+  const lock = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: buf.slice(4, 20), iterations: 210000 },
+    base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  let raw;
+  try { raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(20, 32), additionalData: enc.encode(path) }, lock, buf.slice(32))); }
+  catch { throw new Error('wrong-code'); }
+  const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+  raw.fill(0);
+  await idbDo('readwrite', s => s.put(key, 'data'));
+}
+
 const MAGIC = [77, 76, 69, 49]; // "MLE1"
 
 export async function fetchDecrypted(key, path, { fresh = false, meta = null } = {}) {
