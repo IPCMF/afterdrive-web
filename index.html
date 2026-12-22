@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="strict-origin">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#141415">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Afterdrive">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://tile.openstreetmap.org data:; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+<title>Afterdrive</title>
+</head>
+<body>
+<header id="top" hidden>
+  <div class="top-in">
+    <img src="icon.svg" alt="" class="logo"><span class="brand">Afterdrive</span>
+    <span id="synced" class="dim small synced"></span>
+    <span class="grow"></span>
+    <button id="reload" class="icon-btn" title="Reload" aria-label="Reload">↻</button>
+    <a href="#" id="forget" class="forget" title="Remove the key from this device">Forget</a>
+  </div>
+</header>
+<main id="app"><div class="page"><p class="dim pad">Loading…</p></div></main>
+<div id="sheet" hidden>
+  <div class="sheet-bg"></div>
+  <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div class="sheet-head"><button id="sheet-close" class="icon-btn" aria-label="Close">✕</button><h1 id="sheet-title"></h1></div>
+    <div id="sheet-body"></div>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 16 72 72"><defs>
+<linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#2B2B2F"/><stop offset="1" stop-color="#141415"/></linearGradient>
+<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="34" y1="72" x2="76" y2="34"><stop stop-color="#37A373"/><stop offset=".5" stop-color="#4CC38A"/><stop offset="1" stop-color="#6FD9A6"/></linearGradient>
+<linearGradient id="r" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#9C9CA2"/><stop offset="1" stop-color="#FFFFFF"/></linearGradient></defs>
+<rect x="18.0" y="16.0" width="72.0" height="72.0" rx="0" fill="url(#b)"/>
+<path d="M73.70,36.61 A25,25 0 0 1 71.68,69.68" fill="none" stroke="#3A3A40" stroke-width="6" stroke-linecap="round"/>
+<path d="M36.32,69.68 A25,25 0 1 1 73.70,36.61" fill="none" stroke="url(#g)" stroke-width="6" stroke-linecap="round"/>
+<circle cx="73.70" cy="36.61" r="5.2" fill="#19191B"/><circle cx="73.70" cy="36.61" r="3.7" fill="#F4F4F5"/>
+<path d="M49.6,42 L51.9,42 L46.2,77 L40.6,77 ZM58.4,42 L56.1,42 L61.8,77 L67.4,77 Z" fill="url(#r)"/><path d="M53.2,71.5 L54.8,71.5 L54.8,77 L53.2,77 Z M53.3,61.5 L54.7,61.5 L54.7,67 L53.3,67 Z M53.45,53 L54.55,53 L54.55,57.5 L53.45,57.5 Z M53.6,46 L54.4,46 L54.4,49.5 L53.6,49.5 Z" fill="#4CC38A"/></svg>
